@@ -190,8 +190,8 @@ function buatPdfFormulir(item, profil, daftarLahan) {
 
   // ---- Kotak persetujuan (muncul karena permohonan sudah disetujui) ----
   function kotakPersetujuan() {
-    cek(46);
-    const tinggi = 38;
+    cek(48);
+    const tinggi = 40;
     doc.setDrawColor(4, 120, 87);
     doc.setLineWidth(0.5);
     doc.rect(X, y, W, tinggi);
@@ -202,8 +202,20 @@ function buatPdfFormulir(item, profil, daftarLahan) {
     font('normal', 9.5);
     doc.text('Tanggal persetujuan : ' + pdfTanggal(item.disetujui_pada || new Date().toISOString()), X + 4, y + 14);
     doc.text(doc.splitTextToSize('Catatan / no. surat izin : ' + (item.catatan_admin || '-'), 105).slice(0, 4), X + 4, y + 20);
-    doc.text('Kepala Kebun Percobaan,', X + 125, y + 14);
-    doc.text('( ................................... )', X + 125, y + 33);
+
+    // Tanda tangan & nama Kepala Kebun Percobaan
+    const ttdCenterX = X + 145;
+    doc.text('Kepala Kebun Percobaan,', ttdCenterX, y + 12, { align: 'center' });
+    if (typeof TTD_KEPALA_KEBUN !== 'undefined' && TTD_KEPALA_KEBUN) {
+      try {
+        doc.addImage(TTD_KEPALA_KEBUN, 'PNG', ttdCenterX - 21, y + 13.5, 42, 13.5);
+      } catch (e) {
+        console.warn('TTD gagal dipasang:', e);
+      }
+    }
+    font('bold', 9);
+    doc.text('Ebenezer Muaratama Sibarani, S.P., M.Si.', ttdCenterX, y + 32, { align: 'center' });
+
     doc.setDrawColor(0);
     doc.setLineWidth(0.3);
     y += tinggi + 6;
@@ -287,4 +299,4 @@ document.addEventListener('click', (e) => {
   e.preventDefault();
   e.stopPropagation();
   unduhFormulirPdf(tombol.dataset.pdf);
-}, true);
+}, true); 
