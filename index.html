@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sistem Peminjaman Kebun Percobaan CWE</title>
+  <script src="https://cdn.tailwindcss.com"></script> 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans">
+
+  <!-- Navbar -->
+  <nav class="bg-emerald-800 text-white shadow-md">
+    <div class="max-w-6xl mx-auto px-4 py-4 flex flex-wrap gap-3 justify-between items-center">
+      <div>
+        <h1 class="text-xl font-bold tracking-wide">Agro2Palm CWE</h1>
+        <p class="text-xs text-emerald-200">Sistem Peminjaman Kebun Percobaan</p>
+      </div>
+
+      <!-- Menu belum login -->
+      <div id="nav-guest" class="flex gap-3">
+        <button onclick="openAuthModal('login')" class="px-4 py-2 text-sm bg-emerald-700 hover:bg-emerald-600 rounded-lg font-medium">Masuk</button>
+        <button onclick="openAuthModal('register')" class="px-4 py-2 text-sm bg-amber-500 hover:bg-amber-400 text-slate-900 rounded-lg font-semibold">Daftar Akun</button>
+      </div>
+
+      <!-- Menu sudah login -->
+      <div id="nav-user" class="hidden items-center gap-3 flex-wrap">
+        <a id="link-admin-panel" href="admin.html" class="hidden text-xs bg-amber-400 text-slate-900 font-bold px-3 py-2 rounded-lg">Panel Admin</a>
+
+        <!-- Tombol Inbox (ikon kotak masuk + badge jumlah pesan belum dibaca) -->
+        <div class="relative">
+          <button id="inbox-btn" onclick="toggleInbox(event)" aria-label="Kotak masuk" aria-haspopup="true"
+            class="relative p-2 rounded-lg bg-emerald-700 hover:bg-emerald-600">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 13.5h3.86a2.25 2.25 0 012.012 1.244l.256.512a2.25 2.25 0 002.013 1.244h3.218a2.25 2.25 0 002.013-1.244l.256-.512a2.25 2.25 0 012.013-1.244h3.859m-19.5.338V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18v-4.162c0-.224-.034-.447-.1-.661L19.24 5.338a2.25 2.25 0 00-2.15-1.588H6.911a2.25 2.25 0 00-2.15 1.588L2.35 13.177a2.25 2.25 0 00-.1.661z" />
+            </svg>
+            <span id="inbox-badge" class="hidden absolute -top-1.5 -right-1.5 bg-red-500 text-white text-[11px] font-bold min-w-[20px] h-5 px-1 rounded-full flex items-center justify-center">0</span>
+          </button>
+
+          <div id="inbox-panel" class="hidden absolute right-0 mt-2 w-80 sm:w-96 bg-white text-slate-800 rounded-xl shadow-xl border border-slate-200 z-40">
+            <div class="flex justify-between items-center px-4 py-3 border-b border-slate-200">
+              <h3 class="font-bold text-sm">Kotak Masuk</h3>
+              <button onclick="tandaiSemuaDibaca()" class="text-xs text-emerald-700 hover:underline font-medium">Tandai semua dibaca</button>
+            </div>
+            <div id="inbox-list" class="max-h-96 overflow-y-auto divide-y divide-slate-100"></div>
+          </div>
+        </div>
+
+        <div class="border-l border-emerald-600 pl-3 flex items-center gap-3">
+          <div class="text-right">
+            <p id="user-display-name" class="text-sm font-semibold leading-tight">User</p>
+            <p id="user-display-status" class="text-[11px] text-emerald-200">Pemohon</p>
+          </div>
+          <button onclick="logoutUser()" class="text-xs bg-red-600 hover:bg-red-500 px-3 py-1.5 rounded">Keluar</button>
+        </div>
+      </div>
+    </div>
+  </nav>
+
+  <main class="max-w-6xl mx-auto px-4 py-8">
+
+    <!-- Ketersediaan lahan (publik) -->
+    <section class="mb-8">
+      <h2 class="text-lg font-bold text-slate-800 mb-4">Ketersediaan Lahan Kebun Percobaan</h2>
+      <div id="list-lahan" class="grid grid-cols-1 md:grid-cols-3 gap-4"></div>
+    </section>
+
+    <!-- Ajakan login untuk tamu -->
+    <section id="guest-hint" class="bg-white p-6 rounded-xl border border-slate-200 text-center">
+      <p class="text-sm text-slate-600">Masuk atau daftar akun untuk mengajukan peminjaman kebun.</p>
+    </section>
+
+    <!-- Area user yang sudah login -->
+    <div id="user-workspace" class="hidden">
+      <div class="flex gap-2 mb-4">
+        <button id="tabbtn-form" onclick="switchTab('form')" class="px-4 py-2 rounded-lg text-sm font-medium">Ajukan Peminjaman</button>
+        <button id="tabbtn-riwayat" onclick="switchTab('riwayat')" class="px-4 py-2 rounded-lg text-sm font-medium">Pengajuan Saya</button>
+      </div>
+
+      <!-- Tab: formulir pengajuan (A / B / C sesuai SOP) -->
+      <section id="tab-form" class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+        <h3 class="text-lg font-bold text-emerald-800 mb-1">Formulir Permohonan Penggunaan Kebun Percobaan</h3>
+        <p class="text-sm text-slate-500 mb-4">Pilih formulir sesuai jenis kegiatan (SOP Mekanisme Penggunaan Kebun Percobaan). Jawaban admin akan masuk ke Kotak Masuk.</p>
+        <div id="form-picker" class="grid grid-cols-1 md:grid-cols-3 gap-3"></div>
+        <div id="form-container" class="mt-6"></div>
+      </section>
+
+      <!-- Tab: riwayat pengajuan -->
+      <section id="tab-riwayat" class="hidden bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+        <div class="flex justify-between items-center mb-4">
+          <div>
+            <h3 class="text-lg font-bold text-emerald-800">Pengajuan Saya</h3>
+            <p class="text-sm text-slate-500">Status semua permohonan yang pernah Anda kirim.</p>
+          </div>
+          <button onclick="loadRiwayat()" class="text-xs bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-lg">Muat ulang</button>
+        </div>
+        <div id="riwayat-list" class="space-y-3"></div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Modal: Masuk / Daftar / Lupa Password -->
+  <div id="auth-modal" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50 overflow-y-auto">
+    <div class="bg-white rounded-xl max-w-md w-full p-6 shadow-xl my-auto">
+      <div class="flex justify-between items-center mb-4">
+        <h3 id="modal-title" class="text-lg font-bold text-slate-800">Masuk ke Sistem</h3>
+        <button onclick="closeAuthModal()" aria-label="Tutup" class="text-slate-400 hover:text-slate-600 text-2xl leading-none">&times;</button>
+      </div>
+
+      <form id="auth-form" class="space-y-4">
+        <div id="nama-field-group" class="hidden">
+          <label for="auth-nama" class="block text-sm font-medium mb-1">Nama Lengkap</label>
+          <input type="text" id="auth-nama" maxlength="100" placeholder="Nama sesuai identitas" class="w-full border rounded-lg px-3 py-2 text-sm" />
+        </div>
+
+        <div id="status-field-group" class="hidden">
+          <label for="auth-status" class="block text-sm font-medium mb-1">Status Pemohon</label>
+          <select id="auth-status" class="w-full border rounded-lg px-3 py-2 text-sm bg-white">
+            <option value="Mahasiswa">Mahasiswa</option>
+            <option value="Dosen">Dosen</option>
+            <option value="Pihak Luar">Pihak Luar</option>
+          </select>
+        </div>
+
+        <div>
+          <label id="auth-email-label" for="auth-email" class="block text-sm font-medium mb-1">Email</label>
+          <input type="email" id="auth-email" required autocomplete="username" placeholder="nama@gmail.com" class="w-full border rounded-lg px-3 py-2 text-sm" />
+          <p id="auth-email-hint" class="hidden text-xs text-slate-500 mt-1">Gunakan email aktif Anda agar bisa menerima link reset password jika lupa.</p>
+        </div>
+
+        <div id="password-field-group">
+          <div class="flex justify-between items-center mb-1">
+            <label for="auth-password" class="block text-sm font-medium">Password</label>
+            <button type="button" id="forgot-password-link" onclick="openAuthModal('forgot')" class="text-xs text-emerald-700 hover:underline font-medium">Lupa password?</button>
+          </div>
+          <div class="relative">
+            <input type="password" id="auth-password" minlength="6" autocomplete="current-password" placeholder="Minimal 6 karakter" class="w-full border rounded-lg pl-3 pr-10 py-2 text-sm" />
+            <button type="button" onclick="togglePassword(this)" aria-label="Tampilkan password" class="absolute inset-y-0 right-0 px-3 text-slate-500 hover:text-slate-700">
+              <svg class="eye-open w-5 h-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+              <svg class="eye-closed hidden w-5 h-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M3.98 8.223A10.477 10.477 0 001.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.45 10.45 0 0112 4.5c4.756 0 8.773 3.162 10.065 7.498a10.523 10.523 0 01-4.293 5.774M6.228 6.228L3 3m3.228 3.228l3.65 3.65m7.894 7.894L21 21m-3.228-3.228l-3.65-3.65m0 0a3 3 0 10-4.243-4.243m4.242 4.242L9.88 9.88"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <button type="submit" id="auth-submit-btn" class="w-full bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white font-semibold py-2.5 rounded-lg text-sm">Masuk</button>
+
+        <div class="text-center text-xs text-slate-500 pt-2 border-t">
+          <span id="auth-switch-text">Belum punya akun?</span>
+          <button type="button" id="auth-switch-btn" class="text-emerald-700 font-semibold hover:underline ml-1">Daftar sekarang</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Atur password baru (muncul setelah klik link reset dari email) -->
+  <div id="reset-password-modal" class="hidden fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-xl max-w-md w-full p-6 shadow-xl">
+      <div class="flex justify-between items-center mb-1">
+        <h3 class="text-lg font-bold text-slate-800">Atur Password Baru</h3>
+        <button type="button" onclick="closeResetPasswordModal()" aria-label="Tutup" class="text-slate-400 hover:text-slate-600 text-2xl leading-none">&times;</button>
+      </div>
+      <p class="text-xs text-slate-500 mb-4">Masukkan password baru untuk akun Anda (minimal 6 karakter, kombinasi huruf besar, kecil, angka, dan simbol).</p>
+      <form id="new-password-form" class="space-y-4">
+        <div>
+          <label for="new-password-input" class="block text-sm font-medium mb-1">Password Baru</label>
+          <div class="relative">
+            <input type="password" id="new-password-input" required minlength="6" autocomplete="new-password" placeholder="Contoh: Andi@2026" class="w-full border rounded-lg pl-3 pr-10 py-2 text-sm" />
+            <button type="button" onclick="togglePassword(this)" aria-label="Tampilkan password" class="absolute inset-y-0 right-0 px-3 text-slate-500 hover:text-slate-700">
+              <svg class="eye-open w-5 h-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+              <svg class="eye-closed hidden w-5 h-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M3.98 8.223A10.477 10.477 0 001.934 12C3.226 16.338 7.244 19.5 12 19.5c.993 0 1.953-.138 2.863-.395M6.228 6.228A10.45 10.45 0 0112 4.5c4.756 0 8.773 3.162 10.065 7.498a10.523 10.523 0 01-4.293 5.774M6.228 6.228L3 3m3.228 3.228l3.65 3.65m7.894 7.894L21 21m-3.228-3.228l-3.65-3.65m0 0a3 3 0 10-4.243-4.243m4.242 4.242L9.88 9.88"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="flex gap-2 pt-1">
+          <button type="button" onclick="closeResetPasswordModal()" class="w-1/3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold py-2.5 rounded-lg text-sm">Batal</button>
+          <button type="submit" class="w-2/3 bg-emerald-700 hover:bg-emerald-800 text-white font-semibold py-2.5 rounded-lg text-sm">Simpan Password Baru</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+  <script src="./js/supabase.js"></script>
+  <script src="./js/utils.js"></script>
+  <script src="./js/logo.js"></script>
+  <script src="./js/forms.js"></script>
+  <script src="./js/pdf.js"></script>
+  <script src="./js/auth.js"></script>
+</body>
+</html>

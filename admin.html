@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin Panel - Peminjaman Kebun CWE</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body class="bg-slate-100 text-slate-800 font-sans">
+
+  <nav class="bg-slate-900 text-white px-6 py-4 flex flex-wrap gap-3 justify-between items-center shadow">
+    <div>
+      <h1 class="font-bold text-lg">Panel Admin & Kepala Kebun</h1>
+      <p class="text-xs text-slate-400">Setujui permohonan dan kelola lokasi kebun yang kosong</p>
+    </div>
+    <div class="flex gap-3 items-center">
+      <a href="index.html?user=1" class="text-sm bg-slate-700 hover:bg-slate-600 px-3 py-1.5 rounded-lg">Lihat halaman user</a>
+      <div class="text-right">
+            <p id="user-display-name" class="text-sm font-semibold leading-tight">Admin</p>
+            <p id="user-display-status" class="text-[11px] text-emerald-200">Admin Kebun
+
+
+
+
+
+
+
+
+
+
+
+            </p>
+          </div>
+      <button onclick="logoutAdmin()" class="text-sm bg-red-600 hover:bg-red-500 px-3 py-1.5 rounded-lg">Keluar</button>
+    </div>
+  </nav>
+
+  <p id="loading-note" class="text-center text-sm text-slate-500 py-10">Memeriksa akses...</p>
+
+  <main id="admin-main" class="hidden max-w-6xl mx-auto px-4 py-8">
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+      <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+        <p class="text-xs text-slate-500 font-semibold">Menunggu persetujuan</p>
+        <p id="stat-menunggu" class="text-2xl font-bold text-amber-600 mt-1">0</p>
+      </div>
+      <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+        <p class="text-xs text-slate-500 font-semibold">Disetujui</p>
+        <p id="stat-disetujui" class="text-2xl font-bold text-emerald-600 mt-1">0</p>
+      </div>
+      <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+        <p class="text-xs text-slate-500 font-semibold">Ditolak</p>
+        <p id="stat-ditolak" class="text-2xl font-bold text-red-600 mt-1">0</p>
+      </div>
+      <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+        <p class="text-xs text-slate-500 font-semibold">Lokasi kosong</p>
+        <p id="stat-kosong" class="text-2xl font-bold text-slate-800 mt-1">0</p>
+      </div>
+    </div>
+
+    <!-- Permohonan masuk -->
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden mb-8">
+      <div class="px-6 py-4 border-b border-slate-200 flex flex-wrap gap-3 justify-between items-center">
+        <h2 class="font-bold text-slate-800">Permohonan Masuk</h2>
+        <div class="flex gap-2 items-center">
+          <label for="filter-status" class="text-xs text-slate-500">Tampilkan</label>
+          <select id="filter-status" class="border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white">
+            <option value="menunggu">Menunggu</option>
+            <option value="disetujui">Disetujui</option>
+            <option value="ditolak">Ditolak</option>
+            <option value="semua">Semua</option>
+          </select>
+          <button onclick="loadDaftarPengajuan()" class="text-xs bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded">Muat ulang</button>
+        </div>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="bg-slate-50 text-slate-600 text-xs border-b">
+              <th class="py-3 px-4">Pemohon</th>
+              <th class="py-3 px-4">Formulir & lokasi</th>
+              <th class="py-3 px-4">Kegiatan & jadwal</th>
+              <th class="py-3 px-4">Status</th>
+              <th class="py-3 px-4 text-right">Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="tabel-pengajuan" class="divide-y divide-slate-200 text-sm"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Kelola lokasi kebun -->
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-200">
+        <h2 class="font-bold text-slate-800">Lokasi Kebun Kosong / Dipinjam</h2>
+        <p class="text-xs text-slate-500">Lokasi yang disetujui otomatis berstatus "dipinjam". Ubah menjadi "kosong" setelah kegiatan selesai. Hanya lokasi kosong yang bisa dipilih pemohon.</p>
+      </div>
+      <form id="form-lahan" class="px-6 py-4 grid grid-cols-1 md:grid-cols-5 gap-3 border-b border-slate-200">
+        <select id="lahan-kebun" required class="border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
+          <option value="Setu">Kebun Setu</option>
+          <option value="Subang">Kebun Subang</option>
+        </select>
+        <input id="lahan-kode" required maxlength="20" placeholder="Kode (mis. ST-05)" class="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+        <input id="lahan-nama" required maxlength="100" placeholder="Nama lokasi" class="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+        <input id="lahan-luas" maxlength="50" placeholder="Luas (opsional)" class="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+        <button type="submit" class="bg-emerald-700 hover:bg-emerald-800 text-white font-semibold px-4 py-2 rounded-lg text-sm">Tambah lokasi</button>
+      </form>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="bg-slate-50 text-slate-600 text-xs border-b">
+              <th class="py-3 px-4">Kebun</th>
+              <th class="py-3 px-4">Kode</th>
+              <th class="py-3 px-4">Lokasi</th>
+              <th class="py-3 px-4">Status</th>
+              <th class="py-3 px-4 text-right">Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="tabel-lahan" class="divide-y divide-slate-200 text-sm"></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <!-- Modal detail permohonan -->
+  <div id="detail-modal" class="hidden fixed inset-0 bg-black/50 flex items-start justify-center p-4 z-50 overflow-y-auto">
+    <div class="bg-white rounded-xl max-w-2xl w-full p-6 shadow-xl my-8">
+      <div class="flex justify-between items-start mb-4">
+        <div>
+          <h3 id="detail-title" class="text-lg font-bold text-slate-800"></h3>
+          <p id="detail-sub" class="text-xs text-slate-500"></p>
+        </div>
+        <button onclick="tutupDetail()" aria-label="Tutup" class="text-slate-400 hover:text-slate-600 text-2xl leading-none">&times;</button>
+      </div>
+      <div id="detail-body" class="space-y-4 text-sm"></div>
+      <div id="detail-aksi" class="flex justify-end gap-2 mt-6"></div>
+    </div>
+  </div>
+
+  <!-- Modal keputusan -->
+  <div id="keputusan-modal" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-[60]">
+    <div class="bg-white rounded-xl max-w-md w-full p-6 shadow-xl">
+      <h3 id="keputusan-title" class="text-lg font-bold text-slate-800 mb-1">Keputusan</h3>
+      <p id="keputusan-sub" class="text-xs text-slate-500 mb-4"></p>
+      <label for="keputusan-catatan" id="keputusan-label" class="block text-sm font-medium mb-1">Catatan</label>
+      <textarea id="keputusan-catatan" rows="4" maxlength="500" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"></textarea>
+      <div class="flex justify-end gap-2 mt-4">
+        <button onclick="tutupKeputusan()" class="px-4 py-2 text-sm bg-slate-100 hover:bg-slate-200 rounded-lg">Batal</button>
+        <button id="keputusan-submit" onclick="kirimKeputusan()" class="px-4 py-2 text-sm text-white font-semibold rounded-lg">Kirim keputusan</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="./js/supabase.js"></script>
+  <script src="./js/utils.js"></script>
+  <script src="./js/admin.js"></script>
+</body>
+</html>
