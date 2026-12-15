@@ -450,6 +450,10 @@ document.addEventListener('submit', (e) => {
     e.preventDefault();
     kirimFormulir(e.target);
   }
+  if (e.target.id === 'profil-form') {
+    e.preventDefault();
+    simpanProfilSaya();
+  }
 });
 
 /* ---------- Pencarian & Filter Lahan ---------- */
@@ -556,4 +560,150 @@ function bukaModalPanduan(tipe) {
 function tutupModalPanduan() {
   const modal = document.getElementById('panduan-modal');
   if (modal) modal.classList.add('hidden');
+}
+
+/* ---------- Modal Profil Saya ---------- */
+function bukaModalProfil() {
+  if (!currentUser) return showToast('Silakan login terlebih dahulu.', 'error');
+
+  const modal = document.getElementById('profil-modal');
+  const emailInput = document.getElementById('profil-email');
+  const namaInput = document.getElementById('profil-nama');
+  const statusSelect = document.getElementById('profil-status');
+  const statusHint = document.getElementById('profil-status-hint');
+  const passLama = document.getElementById('profil-pass-lama');
+  const passBaru = document.getElementById('profil-pass-baru');
+  const passKonf = document.getElementById('profil-pass-konfirmasi');
+
+  if (!modal) return;
+
+  emailInput.value = currentUser.email || '';
+  namaInput.value = (currentProfile && currentProfile.nama_lengkap) || '';
+  if (passLama) passLama.value = '';
+  passBaru.value = '';
+  passKonf.value = '';
+
+  const isAdmin = currentProfile && currentProfile.role === 'admin';
+  if (isAdmin) {
+    statusSelect.innerHTML = '<option value="Admin">Admin</option>';
+    statusSelect.value = 'Admin';
+    statusSelect.disabled = true;
+    statusSelect.classList.add('bg-slate-100', 'text-slate-500', 'cursor-not-allowed');
+    if (statusHint) statusHint.textContent = 'Akun Administrator tidak dapat mengubah status peran.';
+  } else {
+    statusSelect.innerHTML = `
+      <option value="Mahasiswa">Mahasiswa</option>
+      <option value="Dosen">Dosen</option>
+      <option value="Pihak Luar">Pihak Luar</option>`;
+    statusSelect.value = statusPemohon();
+    statusSelect.disabled = false;
+    statusSelect.classList.remove('bg-slate-100', 'text-slate-500', 'cursor-not-allowed');
+    if (statusHint) statusHint.textContent = 'Menentukan akses jenis formulir (A/B/C) & syarat lampiran.';
+  }
+
+  modal.classList.remove('hidden');
+}
+
+function tutupModalProfil() {
+  const modal = document.getElementById('profil-modal');
+  if (modal) modal.classList.add('hidden');
+}
+
+async function simpanProfilSaya() {
+  if (!currentUser) return;
+
+  const namaBaru = document.getElementById('profil-nama').value.trim();
+  const statusSelect = document.getElementById('profil-status');
+  const passLama = document.getElementById('profil-pass-lama')?.value || '';
+  const passBaru = document.getElementById('profil-pass-baru').value;
+  const passKonf = document.getElementById('profil-pass-konfirmasi').value;
+  const btn = document.getElementById('btn-simpan-profil');
+
+  if (!namaBaru) {
+    return showToast('Nama lengkap tidak boleh kosong.', 'error');
+  }
+
+  if (passBaru || passKonf) {
+    if (!passLama) {
+      return showToast('Masukkan password lama Anda untuk mengganti password.', 'error');
+    }
+    if (passBaru.length < 6) {
+      return showToast('Password baru minimal 6 karakter.', 'error');
+    }
+    if (passBaru !== passKonf) {
+      return showToast('Konfirmasi password baru tidak cocok.', 'error');
+    }
+  }
+
+  btn.disabled = true;
+  btn.textContent = 'Menyimpan...';
+
+  try {
+    // 1. Jika ingin ganti password, kirim current_password langsung ke endpoint Supabase Auth
+    if (passBaru) {
+      const { data: sessionData } = await supabaseClient.auth.getSession();
+      const token = sessionData?.session?.access_token;
+      if (!token) throw new Error('Sesi login habis, silakan login ulang.');
+
+      const res = await fetch(`${supabaseClient.supabaseUrl}/auth/v1/user`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'apikey': supabaseClient.supabaseKey,
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          password: passBaru,
+          current_password: passLama
+        })
+      });
+
+      const resJson = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const msg = resJson.msg || resJson.message || resJson.error_description || 'Gagal mengubah password.';
+        if (/current password|invalid|credentials/i.test(msg)) {
+          throw new Error('Password lama yang Anda masukkan salah.');
+        }
+        throw new Error(msg);
+      }
+    }
+
+    // 2. Update data profil di tabel profiles
+    const isAdmin = currentProfile && currentProfile.role === 'admin';
+    const updatePayload = { nama_lengkap: namaBaru };
+    if (!isAdmin) {
+      updatePayload.instansi_atau_prodi = statusSelect.value;
+    }
+
+    const { error: profErr } = await supabaseClient
+      .from('profiles')
+      .update(updatePayload)
+      .eq('id', currentUser.id);
+
+    if (profErr) throw profErr;
+
+    // 3. Perbarui state lokal & tampilan navbar + formulir
+    if (currentProfile) {
+      currentProfile.nama_lengkap = namaBaru;
+      if (!isAdmin) currentProfile.instansi_atau_prodi = statusSelect.value;
+    }
+
+    const navName = document.getElementById('user-display-name');
+    const navStatus = document.getElementById('user-display-status');
+    if (navName) navName.textContent = namaBaru;
+    if (navStatus && !isAdmin) navStatus.textContent = statusSelect.value;
+
+    initFormulir();
+
+    showToast(
+      passBaru ? 'Profil dan password berhasil diperbarui.' : 'Profil berhasil diperbarui.',
+      'success'
+    );
+    tutupModalProfil();
+  } catch (err) {
+    showToast('Gagal menyimpan profil: ' + (err.message || pesanError(err)), 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Simpan Perubahan';
+  }
 }
