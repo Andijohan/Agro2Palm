@@ -35,10 +35,8 @@ function namaPemohon() {
   return (currentProfile && currentProfile.nama_lengkap) || '';
 }
 function allowedForms() {
-  // Formulir A khusus dosen koordinator / pengampu mata kuliah
   return statusPemohon() === 'Dosen' ? ['A', 'B', 'C'] : ['B', 'C'];
 }
-// Tanggal lokal (YYYY-MM-DD) + offset hari. Tidak memakai UTC agar tidak meleset di WIB.
 function tglLokal(offsetHari = 0) {
   const d = new Date();
   d.setDate(d.getDate() + offsetHari);
@@ -46,7 +44,6 @@ function tglLokal(offsetHari = 0) {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
-// Surat yang wajib dilampirkan menurut SOP
 function lampiranInfo(kode) {
   const s = statusPemohon();
   if (kode === 'B' && s === 'Mahasiswa') {
@@ -98,7 +95,9 @@ function hariHtml() {
 
 function lokasiInner(checked = new Set()) {
   const groups = {};
-  (lahanList || []).forEach(l => { const k = l.kebun || 'Lainnya'; (groups[k] = groups[k] || []).push(l); });
+  (lahanList || [])
+    .filter(l => l.status_lahan !== 'nonaktif')
+    .forEach(l => { const k = l.kebun || 'Lainnya'; (groups[k] = groups[k] || []).push(l); });
   const urutan = ['Setu', 'Subang', ...Object.keys(groups).filter(k => k !== 'Setu' && k !== 'Subang')];
   const html = urutan.filter(k => groups[k]).map(k => `
     <div class="mb-3">
@@ -123,7 +122,6 @@ function lokasiBlock() {
     <div id="lokasi-box">${lokasiInner()}</div></div>`;
 }
 
-// Dipanggil auth.js saat data lahan dimuat ulang (misalnya setelah admin menyetujui)
 function refreshLokasi() {
   const box = document.getElementById('lokasi-box');
   if (!box) return;
@@ -379,7 +377,6 @@ async function kirimFormulir(f) {
   btn.disabled = true;
   btn.innerHTML = `${SPINNER_SVG}<span>Mengirim...</span>`;
 
-  // Cek bentrok tanggal & lokasi kebun
   const bentrok = await cekBentrokJadwal(lokasiIds, mulai, selesai);
   if (bentrok) {
     btn.disabled = false;
@@ -402,7 +399,11 @@ async function kirimFormulir(f) {
   }
 
   const { judul, keterangan, data } = ambilData(kode, f);
-  // Pesan "Permohonan terkirim" di inbox dibuat otomatis oleh trigger database
+  data.lokasi_nama = lokasiIds.map((id) => {
+    const l = (lahanList || []).find((x) => String(x.id) === String(id));
+    return l ? `${l.kebun ? l.kebun + ' - ' : ''}${l.nama_lahan}` : null;
+  }).filter(Boolean);
+
   const { error } = await supabaseClient.from('peminjaman').insert([{
     user_id: currentUser.id,
     lahan_id: lokasiIds[0],
@@ -517,7 +518,6 @@ function terapkanFilterLahan() {
     }
   });
 
-  // Tampilkan pesan jika hasil pencarian/filter kosong
   let emptyMsg = document.getElementById('lahan-empty-msg');
   if (jumlahTampil === 0 && kartuList.length > 0) {
     if (!emptyMsg) {
@@ -657,7 +657,6 @@ async function simpanProfilSaya() {
   btn.innerHTML = `${SPINNER_SVG}<span>Menyimpan...</span>`;
 
   try {
-    // 1. Jika ingin ganti password, kirim current_password langsung ke endpoint Supabase Auth
     if (passBaru) {
       const { data: sessionData } = await supabaseClient.auth.getSession();
       const token = sessionData?.session?.access_token;
@@ -686,7 +685,6 @@ async function simpanProfilSaya() {
       }
     }
 
-    // 2. Update data profil di tabel profiles
     const isAdmin = currentProfile && currentProfile.role === 'admin';
     const updatePayload = { nama_lengkap: namaBaru };
     if (!isAdmin) {
@@ -700,7 +698,6 @@ async function simpanProfilSaya() {
 
     if (profErr) throw profErr;
 
-    // 3. Perbarui state lokal & tampilan navbar + formulir
     if (currentProfile) {
       currentProfile.nama_lengkap = namaBaru;
       if (!isAdmin) currentProfile.instansi_atau_prodi = statusSelect.value;

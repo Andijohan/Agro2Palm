@@ -1,4 +1,4 @@
-// js/admin.js — panel admin / kepala kebun: setujui permohonan, kelola lokasi, filter per bulan & ekspor CSV
+// js/admin.js — panel admin / kepala kebun: setujui permohonan, kelola lokasi (edit, arsip/aktif, hapus aman), filter per bulan & ekspor CSV
 let keputusanAktif = null;   // { id, keputusan }
 let pengajuanCache = [];
 let lahanCache = [];
@@ -69,16 +69,21 @@ async function logoutAdmin() {
 /* ---------------------------------------------------------------- */
 function namaLokasi(item) {
   const ids = (item.lahan_ids && item.lahan_ids.length) ? item.lahan_ids : [item.lahan_id];
-  return ids.map(id => {
+  const dariMaster = ids.map(id => {
     const l = lahanCache.find(x => String(x.id) === String(id));
     return l ? (l.kebun ? l.kebun + ' - ' : '') + l.nama_lahan : null;
   }).filter(Boolean);
+
+  if (dariMaster.length) return dariMaster;
+  if (Array.isArray(item.data_form?.lokasi_nama) && item.data_form.lokasi_nama.length) {
+    return item.data_form.lokasi_nama.map(n => `${n} (dihapus)`);
+  }
+  return [];
 }
 
-// Ambil kunci bulan YYYY-MM dari tanggal_mulai kegiatan (fallback ke created_at)
 function ambilKunciBulan(item) {
   const sumber = item.tanggal_mulai || item.created_at || '';
-  return String(sumber).slice(0, 7); // Contoh: "2026-12"
+  return String(sumber).slice(0, 7);
 }
 
 function labelBulanTahun(ym) {
@@ -95,7 +100,7 @@ function isiOpsiFilterBulan() {
 
   const daftarBulan = [...new Set(
     pengajuanCache.map(ambilKunciBulan).filter(ym => /^\d{4}-\d{2}$/.test(ym))
-  )].sort((a, b) => b.localeCompare(a)); // Urutkan dari bulan terbaru
+  )].sort((a, b) => b.localeCompare(a));
 
   selectBulan.innerHTML = `<option value="semua">Semua Bulan</option>` +
     daftarBulan.map(ym => `<option value="${ym}">${labelBulanTahun(ym)}</option>`).join('');
@@ -336,7 +341,7 @@ async function kirimKeputusan() {
 }
 
 /* ---------------------------------------------------------------- */
-/* 5. Lokasi kebun kosong / dipinjam & otomatisasi masa selesai     */
+/* 5. Lokasi kebun: status, edit, arsip/aktif & hapus aman          */
 /* ---------------------------------------------------------------- */
 async function loadLahan() {
   const { data, error } = await supabaseClient
@@ -347,28 +352,124 @@ async function loadLahan() {
     return;
   }
   lahanCache = data;
-  document.getElementById('stat-kosong').textContent =
-    data.filter(l => l.status_lahan === 'tersedia').length + ' / ' + data.length;
 
-  if (!data.length) {
-    tbody.innerHTML = '<tr><td colspan="5" class="text-center py-6 text-slate-400">Belum ada lokasi. Tambahkan lewat form di atas.</td></tr>';
+  const lahanAktif = data.filter(l => l.status_lahan !== 'nonaktif');
+  document.getElementById('stat-kosong').textContent =
+    lahanAktif.filter(l => l.status_lahan === 'tersedia').length + ' / ' + lahanAktif.length;
+
+  const tampilkanNonaktif = document.getElementById('toggle-lahan-nonaktif')?.checked || false;
+  const barisTampil = tampilkanNonaktif ? data : lahanAktif;
+
+  if (!barisTampil.length) {
+    tbody.innerHTML = '<tr><td colspan="5" class="text-center py-6 text-slate-400">Belum ada lokasi aktif. Tambahkan lewat form di atas atau centang "Tampilkan lokasi nonaktif".</td></tr>';
     return;
   }
-  tbody.innerHTML = data.map(l => {
+
+  tbody.innerHTML = barisTampil.map(l => {
+    const isNonaktif = l.status_lahan === 'nonaktif';
     const kosong = l.status_lahan === 'tersedia';
+    const id = escapeHtml(l.id);
+
+    const badgeHtml = isNonaktif
+      ? '<span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-200 text-slate-600">Nonaktif</span>'
+      : `<span class="px-2.5 py-1 rounded-full text-xs font-semibold ${kosong ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">${kosong ? 'Kosong' : 'Dipinjam'}</span>`;
+
+    const aksiHtml = isNonaktif
+      ? `<button data-lahan-id="${id}" data-ke="tersedia" class="text-xs bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-semibold px-3 py-1.5 rounded">
+           Aktifkan kembali
+         </button>`
+      : `<div class="inline-flex flex-wrap justify-end gap-1.5">
+           <button data-lahan-id="${id}" data-ke="${kosong ? 'dipinjam' : 'tersedia'}" class="text-xs bg-slate-100 hover:bg-slate-200 px-2.5 py-1.5 rounded">
+             ${kosong ? 'Tandai dipinjam' : 'Tandai kosong'}
+           </button>
+           <button data-edit-lahan="${id}" class="text-xs bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 px-2.5 py-1.5 rounded">
+             Edit
+           </button>
+           <button data-hapus-lahan="${id}" class="text-xs bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 px-2.5 py-1.5 rounded">
+             Hapus
+           </button>
+         </div>`;
+
     return `
-      <tr class="hover:bg-slate-50">
+      <tr class="${isNonaktif ? 'bg-slate-50/70 text-slate-500' : 'hover:bg-slate-50'}">
         <td class="py-3 px-4">${escapeHtml(l.kebun || '-')}</td>
         <td class="py-3 px-4 font-bold">${escapeHtml(l.kode_blok)}</td>
-        <td class="py-3 px-4">${escapeHtml(l.nama_lahan)}</td>
-        <td class="py-3 px-4"><span class="px-2.5 py-1 rounded-full text-xs font-semibold ${kosong ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">${kosong ? 'Kosong' : 'Dipinjam'}</span></td>
-        <td class="py-3 px-4 text-right">
-          <button data-lahan-id="${escapeHtml(l.id)}" data-ke="${kosong ? 'dipinjam' : 'tersedia'}" class="text-xs bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded">
-            ${kosong ? 'Tandai dipinjam' : 'Tandai kosong'}
-          </button>
+        <td class="py-3 px-4">
+          <p>${escapeHtml(l.nama_lahan)}</p>
+          ${l.luas_area && l.luas_area !== '-' ? `<p class="text-xs text-slate-400">${escapeHtml(l.luas_area)}</p>` : ''}
         </td>
+        <td class="py-3 px-4">${badgeHtml}</td>
+        <td class="py-3 px-4 text-right">${aksiHtml}</td>
       </tr>`;
   }).join('');
+}
+
+function bukaEditLahan(id) {
+  const l = lahanCache.find(x => String(x.id) === String(id));
+  if (!l) return;
+  document.getElementById('edit-lahan-id').value = l.id;
+  document.getElementById('edit-lahan-kebun').value = l.kebun || 'Setu';
+  document.getElementById('edit-lahan-kode').value = l.kode_blok || '';
+  document.getElementById('edit-lahan-nama').value = l.nama_lahan || '';
+  document.getElementById('edit-lahan-luas').value = l.luas_area && l.luas_area !== '-' ? l.luas_area : '';
+  document.getElementById('edit-lahan-modal').classList.remove('hidden');
+}
+
+function tutupEditLahan() {
+  document.getElementById('edit-lahan-modal').classList.add('hidden');
+}
+
+document.getElementById('form-edit-lahan')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const id = document.getElementById('edit-lahan-id').value;
+  const { error } = await supabaseClient
+    .from('lahan_kebun')
+    .update({
+      kebun: document.getElementById('edit-lahan-kebun').value,
+      kode_blok: document.getElementById('edit-lahan-kode').value.trim(),
+      nama_lahan: document.getElementById('edit-lahan-nama').value.trim(),
+      luas_area: document.getElementById('edit-lahan-luas').value.trim() || '-'
+    })
+    .eq('id', id);
+
+  if (error) return showToast('Gagal memperbarui lokasi: ' + error.message, 'error');
+  tutupEditLahan();
+  showToast('Data lokasi berhasil diperbarui.', 'success');
+  await Promise.all([loadLahan(), loadDaftarPengajuan()]);
+});
+
+async function hapusLahanAman(id) {
+  const l = lahanCache.find(x => String(x.id) === String(id));
+  if (!l) return;
+
+  const pernahDipakai = pengajuanCache.some(p => {
+    const ids = Array.isArray(p.lahan_ids) && p.lahan_ids.length ? p.lahan_ids.map(String) : [String(p.lahan_id)];
+    return ids.includes(String(id));
+  });
+
+  if (pernahDipakai) {
+    const yakinArsip = confirm(
+      `Lokasi "${l.nama_lahan}" memiliki riwayat peminjaman.\n\nAgar data lama tidak hilang, lokasi ini akan dinonaktifkan (disembunyikan dari pemohon) alih-alih dihapus permanen. Lanjutkan?`
+    );
+    if (!yakinArsip) return;
+
+    const { error } = await supabaseClient
+      .from('lahan_kebun')
+      .update({ status_lahan: 'nonaktif' })
+      .eq('id', id);
+
+    if (error) return showToast('Gagal menonaktifkan lokasi: ' + error.message, 'error');
+    showToast('Lokasi dinonaktifkan. Riwayat peminjaman lama tetap aman & dapat diaktifkan kembali kapan saja.', 'success');
+    return loadLahan();
+  }
+
+  if (!confirm(`Hapus lokasi "${l.kode_blok} - ${l.nama_lahan}" secara permanen?`)) return;
+
+  const { error } = await supabaseClient.from('lahan_kebun').delete().eq('id', id);
+  if (error) return showToast('Gagal menghapus lokasi: ' + error.message, 'error');
+
+  showToast('Lokasi berhasil dihapus.', 'success');
+  await loadLahan();
 }
 
 async function sinkronkanLahanKadaluarsa(tampilkanNotif = false) {
@@ -407,12 +508,22 @@ async function sinkronkanLahanKadaluarsa(tampilkanNotif = false) {
 }
 
 document.getElementById('tabel-lahan').addEventListener('click', async (e) => {
-  const btn = e.target.closest('button[data-lahan-id]');
-  if (!btn) return;
-  const { error } = await supabaseClient
-    .from('lahan_kebun').update({ status_lahan: btn.dataset.ke }).eq('id', btn.dataset.lahanId);
-  if (error) return showToast('Gagal mengubah status lokasi: ' + error.message, 'error');
-  await loadLahan();
+  const btnStatus = e.target.closest('button[data-lahan-id]');
+  if (btnStatus) {
+    const { error } = await supabaseClient
+      .from('lahan_kebun').update({ status_lahan: btnStatus.dataset.ke }).eq('id', btnStatus.dataset.lahanId);
+    if (error) return showToast('Gagal mengubah status lokasi: ' + error.message, 'error');
+    if (btnStatus.dataset.ke === 'tersedia') {
+      showToast('Status lokasi diperbarui menjadi Kosong / Aktif.', 'success');
+    }
+    return loadLahan();
+  }
+
+  const btnEdit = e.target.closest('button[data-edit-lahan]');
+  if (btnEdit) return bukaEditLahan(btnEdit.dataset.editLahan);
+
+  const btnHapus = e.target.closest('button[data-hapus-lahan]');
+  if (btnHapus) return hapusLahanAman(btnHapus.dataset.hapusLahan);
 });
 
 document.getElementById('form-lahan').addEventListener('submit', async (e) => {
