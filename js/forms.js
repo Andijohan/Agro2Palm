@@ -325,6 +325,27 @@ function ambilData(kode, f) {
   };
 }
 
+async function cekBentrokJadwal(lokasiIds, mulai, selesai) {
+  const { data: jadwalAda, error } = await supabaseClient
+    .from('peminjaman')
+    .select('id, judul_kegiatan, tanggal_mulai, tanggal_selesai, status, lahan_id, lahan_ids')
+    .in('status', ['disetujui', 'menunggu'])
+    .lte('tanggal_mulai', selesai)
+    .gte('tanggal_selesai', mulai);
+
+  if (error) {
+    console.error('Gagal cek bentrok:', error);
+    return null;
+  }
+
+  return (jadwalAda || []).find((item) => {
+    const daftarLahanItem = Array.isArray(item.lahan_ids) && item.lahan_ids.length
+      ? item.lahan_ids.map(String)
+      : [String(item.lahan_id)];
+    return lokasiIds.some((idDipilih) => daftarLahanItem.includes(String(idDipilih)));
+  }) || null;
+}
+
 async function kirimFormulir(f) {
   if (!currentUser) return showToast('Silakan login terlebih dahulu.', 'error');
   const kode = formState.kode;
@@ -353,6 +374,18 @@ async function kirimFormulir(f) {
   const btn = f.querySelector('#btn-kirim-form');
   btn.disabled = true;
   btn.textContent = 'Mengirim...';
+
+  // Cek bentrok tanggal & lokasi kebun
+  const bentrok = await cekBentrokJadwal(lokasiIds, mulai, selesai);
+  if (bentrok) {
+    btn.disabled = false;
+    btn.textContent = 'Kirim Permohonan';
+    const ketStatus = bentrok.status === 'disetujui' ? 'sudah disetujui' : 'sedang diajukan';
+    return showToast(
+      `Jadwal bentrok! Lahan tersebut ${ketStatus} pada ${bentrok.tanggal_mulai} s/d ${bentrok.tanggal_selesai}.`,
+      'error'
+    );
+  }
 
   let path = null;
   if (file) {
@@ -418,3 +451,109 @@ document.addEventListener('submit', (e) => {
     kirimFormulir(e.target);
   }
 });
+
+/* ---------- Pencarian & Filter Lahan ---------- */
+let filterStatusLahanAktif = 'semua';
+
+function setFilterStatusLahan(status) {
+  filterStatusLahanAktif = status;
+
+  document.querySelectorAll('.filter-lahan-btn').forEach((btn) => {
+    btn.classList.remove('bg-white', 'text-emerald-800', 'shadow-sm', 'font-semibold');
+    btn.classList.add('text-slate-600');
+  });
+
+  const btnAktif = document.getElementById('filter-lahan-' + status);
+  if (btnAktif) {
+    btnAktif.classList.remove('text-slate-600');
+    btnAktif.classList.add('bg-white', 'text-emerald-800', 'shadow-sm', 'font-semibold');
+  }
+
+  terapkanFilterLahan();
+}
+
+function terapkanFilterLahan() {
+  const container = document.getElementById('list-lahan');
+  if (!container) return;
+
+  const kataKunci = (document.getElementById('search-lahan')?.value || '').toLowerCase().trim();
+  const kartuList = [...container.children].filter((el) => el.id !== 'lahan-empty-msg');
+  let jumlahTampil = 0;
+
+  kartuList.forEach((kartu) => {
+    const teksKartu = kartu.textContent.toLowerCase();
+    const statusCocok =
+      filterStatusLahanAktif === 'semua' ||
+      teksKartu.includes(filterStatusLahanAktif);
+    const kataCocok = !kataKunci || teksKartu.includes(kataKunci);
+
+    if (statusCocok && kataCocok) {
+      kartu.classList.remove('hidden');
+      jumlahTampil++;
+    } else {
+      kartu.classList.add('hidden');
+    }
+  });
+
+  // Tampilkan pesan jika hasil pencarian/filter kosong
+  let emptyMsg = document.getElementById('lahan-empty-msg');
+  if (jumlahTampil === 0 && kartuList.length > 0) {
+    if (!emptyMsg) {
+      emptyMsg = document.createElement('div');
+      emptyMsg.id = 'lahan-empty-msg';
+      emptyMsg.className = 'col-span-full bg-white border border-slate-200 rounded-xl p-6 text-center text-sm text-slate-500';
+      container.appendChild(emptyMsg);
+    }
+    emptyMsg.textContent = `Tidak ada lahan yang cocok dengan filter "${filterStatusLahanAktif}"${kataKunci ? ` dan kata kunci "${kataKunci}"` : ''}.`;
+    emptyMsg.classList.remove('hidden');
+  } else if (emptyMsg) {
+    emptyMsg.classList.add('hidden');
+  }
+}
+
+/* ---------- Modal Cara Penggunaan & Ketentuan ---------- */
+function bukaModalPanduan(tipe) {
+  const modal = document.getElementById('panduan-modal');
+  const title = document.getElementById('panduan-modal-title');
+  const body = document.getElementById('panduan-modal-body');
+  if (!modal || !title || !body) return;
+
+  if (tipe === 'cara-penggunaan') {
+    title.textContent = 'Cara Penggunaan Sistem Agro2Palm CWE';
+    body.innerHTML = `
+      <ol class="list-decimal pl-5 space-y-2.5">
+        <li><strong>Masuk / Daftar Akun:</strong> Gunakan email aktif dan pilih status pemohon yang sesuai (<em>Mahasiswa</em>, <em>Dosen</em>, atau <em>Pihak Luar</em>).</li>
+        <li><strong>Cek Ketersediaan Lahan:</strong> Gunakan kolom pencarian dan filter status di halaman utama untuk memastikan blok kebun yang dituju tersedia.</li>
+        <li><strong>Pilih Jenis Formulir:</strong>
+          <ul class="list-disc pl-5 mt-1 space-y-1 text-slate-600">
+            <li><strong>Formulir A:</strong> Khusus Dosen untuk kegiatan praktikum mata kuliah.</li>
+            <li><strong>Formulir B:</strong> Untuk kegiatan penelitian mahasiswa, dosen, atau pihak luar.</li>
+            <li><strong>Formulir C:</strong> Untuk kegiatan lain (kunjungan, acara, atau kegiatan UKM).</li>
+          </ul>
+        </li>
+        <li><strong>Lengkapi Data & Lampiran:</strong> Isi tanggal, lokasi kebun, kebutuhan alat/bahan, dan unggah surat persetujuan wajib (format PDF/JPG/PNG maksimal 5 MB).</li>
+        <li><strong>Pantau Kotak Masuk & Unduh PDF:</strong> Keputusan admin akan masuk ke ikon <strong>Kotak Masuk</strong> dan tab <strong>Pengajuan Saya</strong>. Jika disetujui, klik <strong>Unduh formulir (PDF)</strong> sebagai bukti izin resmi.</li>
+      </ol>`;
+  } else {
+    title.textContent = 'Ketentuan Penggunaan Kebun Percobaan';
+    body.innerHTML = `
+      <ul class="list-disc pl-5 space-y-2.5">
+        <li><strong>Batas Waktu Pengajuan (SOP CWE/PM-AKA-KP/01):</strong>
+          <ul class="list-disc pl-5 mt-1 space-y-1 text-slate-600">
+            <li>Praktikum (<strong>Formulir A</strong>) diajukan pada semester sebelumnya atau paling lambat di awal semester berjalan.</li>
+            <li>Penelitian (<strong>Formulir B</strong>) dan Kegiatan Lain (<strong>Formulir C</strong>) wajib diajukan <strong>paling lambat H-7 (1 minggu)</strong> sebelum kegiatan dimulai. Pengajuan mendadak tidak dilayani.</li>
+          </ul>
+        </li>
+        <li><strong>Kelengkapan Surat Persetujuan:</strong> Mahasiswa wajib melampirkan Formulir B1 (disetujui Dosen Pembimbing & Kaprodi), sedangkan Pihak Luar wajib melampirkan surat persetujuan GA / Wadir 1 / Direktur.</li>
+        <li><strong>Anti-Bentrok Jadwal:</strong> Sistem secara otomatis menolak pengajuan pada blok kebun dan rentang tanggal yang sudah disetujui atau sedang diproses untuk kegiatan lain.</li>
+        <li><strong>Tata Tertib Kebun:</strong> Pemohon bertanggung jawab penuh atas kebersihan area blok, keamanan tanaman percobaan, serta pengembalian seluruh alat/bahan dalam kondisi baik setelah kegiatan selesai.</li>
+      </ul>`;
+  }
+
+  modal.classList.remove('hidden');
+}
+
+function tutupModalPanduan() {
+  const modal = document.getElementById('panduan-modal');
+  if (modal) modal.classList.add('hidden');
+}
