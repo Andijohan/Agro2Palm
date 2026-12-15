@@ -1,6 +1,8 @@
 // js/forms.js — Formulir A / B / C sesuai SOP CWE/PM-AKA-KP/01
 // Memakai variabel global dari auth.js: currentUser, currentProfile, lahanList
 
+const SPINNER_SVG = `<svg class="animate-spin h-4 w-4 text-current shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>`;
+
 const FORM_META = {
   A: {
     label: 'Formulir A (Praktikum)',
@@ -131,7 +133,7 @@ function refreshLokasi() {
 
 function alatBahanBlock() {
   const kolom = (tipe, judul) => `
-    <div>
+    <div class="min-w-0">
       <p class="text-sm font-semibold text-slate-700 mb-1.5">${judul}</p>
       <div id="${tipe}-rows"></div>
       <button type="button" data-add="${tipe}" class="text-xs text-emerald-700 hover:underline font-medium">+ Tambah ${tipe}</button>
@@ -145,11 +147,11 @@ function addRow(tipe, jenis = '', jumlah = '') {
   const c = document.getElementById(tipe + '-rows');
   if (!c) return;
   const row = document.createElement('div');
-  row.className = 'flex gap-2 mb-2';
+  row.className = 'flex items-center gap-2 mb-2';
   row.innerHTML = `
-    <input type="text" data-k="jenis" maxlength="100" placeholder="Jenis ${tipe}" value="${escapeHtml(jenis)}" class="flex-1 ${INPUT_CLS}" />
-    <input type="text" data-k="jumlah" maxlength="30" placeholder="Jumlah" value="${escapeHtml(jumlah)}" class="w-24 ${INPUT_CLS}" />
-    <button type="button" data-del aria-label="Hapus baris" class="text-red-600 hover:text-red-800 px-2 text-lg leading-none">&times;</button>`;
+    <input type="text" data-k="jenis" maxlength="100" placeholder="Jenis ${tipe}" value="${escapeHtml(jenis)}" class="min-w-0 flex-1 border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:border-emerald-600" />
+    <input type="text" data-k="jumlah" maxlength="30" placeholder="Jumlah" value="${escapeHtml(jumlah)}" class="w-24 sm:w-28 shrink-0 border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:border-emerald-600" />
+    <button type="button" data-del aria-label="Hapus baris" class="shrink-0 text-red-600 hover:text-red-800 px-1.5 text-lg leading-none">&times;</button>`;
   c.appendChild(row);
 }
 
@@ -241,7 +243,7 @@ function renderPicker() {
     const cls = !ok ? 'border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed'
       : aktif ? 'border-emerald-600 bg-emerald-50 ring-2 ring-emerald-600'
       : 'border-slate-200 bg-white hover:border-emerald-500';
-    return `<button type="button" data-form="${k}" ${ok ? '' : 'disabled'} class="text-left p-4 rounded-xl border ${cls}">
+    return `<button type="button" data-form="${k}" ${ok ? '' : 'disabled'} class="text-left p-4 rounded-xl border transition ${cls}">
       <p class="font-bold text-sm ${ok ? 'text-emerald-800' : ''}">${escapeHtml(m.judul)}</p>
       <p class="text-xs mt-1 ${ok ? 'text-slate-600' : ''}">${ok ? escapeHtml(m.desk) : 'Khusus dosen koordinator / pengampu mata kuliah.'}</p>
     </button>`;
@@ -258,13 +260,15 @@ function renderForm() {
   }
   const isi = k === 'A' ? isiFormA() : k === 'B' ? isiFormB() : isiFormC();
   box.innerHTML = `
-    <div class="bg-amber-50 border border-amber-200 text-amber-900 text-sm rounded-lg px-4 py-3 mb-4">${escapeHtml(FORM_META[k].aturan)}</div>
-    <form id="form-pengajuan" class="grid grid-cols-1 md:grid-cols-2 gap-4">
-      ${isi}
-      <div class="md:col-span-2 flex justify-end">
-        <button type="submit" id="btn-kirim-form" class="bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white font-semibold px-6 py-2.5 rounded-lg text-sm">Kirim Permohonan</button>
-      </div>
-    </form>`;
+    <div class="animate-fade-up">
+      <div class="bg-amber-50 border border-amber-200 text-amber-900 text-sm rounded-lg px-4 py-3 mb-4">${escapeHtml(FORM_META[k].aturan)}</div>
+      <form id="form-pengajuan" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        ${isi}
+        <div class="md:col-span-2 flex justify-end">
+          <button type="submit" id="btn-kirim-form" class="bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white font-semibold px-6 py-2.5 rounded-lg text-sm inline-flex items-center gap-2 transition">Kirim Permohonan</button>
+        </div>
+      </form>
+    </div>`;
   if (k !== 'C') { addRow('alat'); addRow('bahan'); }
 }
 
@@ -373,7 +377,7 @@ async function kirimFormulir(f) {
 
   const btn = f.querySelector('#btn-kirim-form');
   btn.disabled = true;
-  btn.textContent = 'Mengirim...';
+  btn.innerHTML = `${SPINNER_SVG}<span>Mengirim...</span>`;
 
   // Cek bentrok tanggal & lokasi kebun
   const bentrok = await cekBentrokJadwal(lokasiIds, mulai, selesai);
@@ -425,6 +429,20 @@ async function kirimFormulir(f) {
   initFormulir();
   await Promise.all([loadInbox(), loadLahanKebun()]);
   switchTab('riwayat');
+}
+
+/* ---------- Animasi Muat Ulang Riwayat ---------- */
+async function muatUlangRiwayatDenganAnimasi(btn) {
+  if (!btn) return typeof loadRiwayat === 'function' && loadRiwayat();
+  const htmlAsli = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = `${SPINNER_SVG}<span>Memuat...</span>`;
+  try {
+    if (typeof loadRiwayat === 'function') await loadRiwayat();
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = htmlAsli;
+  }
 }
 
 /* ---------- Event ---------- */
@@ -636,7 +654,7 @@ async function simpanProfilSaya() {
   }
 
   btn.disabled = true;
-  btn.textContent = 'Menyimpan...';
+  btn.innerHTML = `${SPINNER_SVG}<span>Menyimpan...</span>`;
 
   try {
     // 1. Jika ingin ganti password, kirim current_password langsung ke endpoint Supabase Auth
