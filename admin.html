@@ -9,37 +9,26 @@
 </head>
 <body class="bg-slate-100 text-slate-800 font-sans">
 
-  <nav class="bg-slate-900 text-white px-6 py-4 flex flex-wrap gap-3 justify-between items-center shadow">
+  <nav class="sticky top-0 z-40 bg-slate-900 text-white px-4 sm:px-6 py-3.5 flex flex-wrap gap-3 justify-between items-center shadow">
     <div>
-      <h1 class="font-bold text-lg">Panel Admin & Kepala Kebun</h1>
+      <h1 class="font-bold text-base sm:text-lg">Panel Admin &amp; Kepala Kebun</h1>
       <p class="text-xs text-slate-400">Setujui permohonan dan kelola lokasi kebun yang kosong</p>
     </div>
-    <div class="flex gap-3 items-center">
-      <a href="index.html?user=1" class="text-sm bg-slate-700 hover:bg-slate-600 px-3 py-1.5 rounded-lg">Lihat halaman user</a>
+    <div class="flex gap-2.5 sm:gap-3 items-center">
+      <a href="index.html?user=1" class="text-xs sm:text-sm bg-slate-700 hover:bg-slate-600 px-3 py-1.5 rounded-lg transition">Lihat halaman user</a>
       <div class="text-right">
-            <p id="user-display-name" class="text-sm font-semibold leading-tight">Admin</p>
-            <p id="user-display-status" class="text-[11px] text-emerald-200">Admin Kebun
-
-
-
-
-
-
-
-
-
-
-
-            </p>
-          </div>
-      <button onclick="logoutAdmin()" class="text-sm bg-red-600 hover:bg-red-500 px-3 py-1.5 rounded-lg">Keluar</button>
+        <p id="user-display-name" class="text-xs sm:text-sm font-semibold leading-tight">Admin</p>
+        <p id="user-display-status" class="text-[11px] text-emerald-300">Admin Kebun</p>
+      </div>
+      <button onclick="logoutAdmin()" class="text-xs sm:text-sm bg-red-600 hover:bg-red-500 px-3 py-1.5 rounded-lg transition">Keluar</button>
     </div>
   </nav>
 
   <p id="loading-note" class="text-center text-sm text-slate-500 py-10">Memeriksa akses...</p>
 
   <main id="admin-main" class="hidden max-w-6xl mx-auto px-4 py-8">
-    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+    <!-- Kartu Ringkasan Statistik (5 Kolom di Desktop) -->
+    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4 mb-6">
       <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
         <p class="text-xs text-slate-500 font-semibold">Menunggu persetujuan</p>
         <p id="stat-menunggu" class="text-2xl font-bold text-amber-600 mt-1">0</p>
@@ -53,6 +42,10 @@
         <p id="stat-ditolak" class="text-2xl font-bold text-red-600 mt-1">0</p>
       </div>
       <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+        <p class="text-xs text-slate-500 font-semibold">Dibatalkan</p>
+        <p id="stat-dibatalkan" class="text-2xl font-bold text-slate-500 mt-1">0</p>
+      </div>
+      <div class="col-span-2 sm:col-span-1 bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
         <p class="text-xs text-slate-500 font-semibold">Lokasi kosong</p>
         <p id="stat-kosong" class="text-2xl font-bold text-slate-800 mt-1">0</p>
       </div>
@@ -61,16 +54,32 @@
     <!-- Permohonan masuk -->
     <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden mb-8">
       <div class="px-6 py-4 border-b border-slate-200 flex flex-wrap gap-3 justify-between items-center">
-        <h2 class="font-bold text-slate-800">Permohonan Masuk</h2>
-        <div class="flex gap-2 items-center">
-          <label for="filter-status" class="text-xs text-slate-500">Tampilkan</label>
-          <select id="filter-status" class="border border-slate-300 rounded-lg px-2 py-1.5 text-xs bg-white">
+        <div>
+          <h2 class="font-bold text-slate-800">Permohonan Masuk</h2>
+          <p class="text-xs text-slate-500">Filter berdasarkan status &amp; bulan, lalu unduh rekap laporan CSV.</p>
+        </div>
+        <div class="flex flex-wrap gap-2 items-center">
+          <label for="filter-status" class="text-xs text-slate-500">Status</label>
+          <select id="filter-status" class="border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white">
             <option value="menunggu">Menunggu</option>
             <option value="disetujui">Disetujui</option>
             <option value="ditolak">Ditolak</option>
-            <option value="semua">Semua</option>
+            <option value="dibatalkan">Dibatalkan</option>
+            <option value="semua">Semua Status</option>
           </select>
-          <button onclick="loadDaftarPengajuan()" class="text-xs bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded">Muat ulang</button>
+
+          <label for="filter-bulan" class="text-xs text-slate-500 ml-1">Bulan</label>
+          <select id="filter-bulan" class="border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white">
+            <option value="semua">Semua Bulan</option>
+          </select>
+
+          <button type="button" onclick="eksporRekapCSV()" class="text-xs bg-emerald-700 hover:bg-emerald-800 text-white font-semibold px-3 py-1.5 rounded-lg inline-flex items-center gap-1.5 transition">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+            </svg>
+            Unduh CSV
+          </button>
+          <button type="button" onclick="loadDaftarPengajuan()" class="text-xs bg-slate-100 hover:bg-slate-200 px-3 py-1.5 rounded-lg transition">Muat ulang</button>
         </div>
       </div>
       <div class="overflow-x-auto">
@@ -78,8 +87,8 @@
           <thead>
             <tr class="bg-slate-50 text-slate-600 text-xs border-b">
               <th class="py-3 px-4">Pemohon</th>
-              <th class="py-3 px-4">Formulir & lokasi</th>
-              <th class="py-3 px-4">Kegiatan & jadwal</th>
+              <th class="py-3 px-4">Formulir &amp; lokasi</th>
+              <th class="py-3 px-4">Kegiatan &amp; jadwal</th>
               <th class="py-3 px-4">Status</th>
               <th class="py-3 px-4 text-right">Aksi</th>
             </tr>
@@ -91,9 +100,14 @@
 
     <!-- Kelola lokasi kebun -->
     <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-      <div class="px-6 py-4 border-b border-slate-200">
-        <h2 class="font-bold text-slate-800">Lokasi Kebun Kosong / Dipinjam</h2>
-        <p class="text-xs text-slate-500">Lokasi yang disetujui otomatis berstatus "dipinjam". Ubah menjadi "kosong" setelah kegiatan selesai. Hanya lokasi kosong yang bisa dipilih pemohon.</p>
+      <div class="px-6 py-4 border-b border-slate-200 flex flex-wrap gap-3 justify-between items-center">
+        <div>
+          <h2 class="font-bold text-slate-800">Lokasi Kebun Kosong / Dipinjam</h2>
+          <p class="text-xs text-slate-500">Lokasi yang disetujui otomatis berstatus "dipinjam". Ubah menjadi "kosong" setelah kegiatan selesai.</p>
+        </div>
+        <button type="button" onclick="sinkronkanLahanKadaluarsa(true)" class="text-xs bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 font-medium px-3 py-1.5 rounded-lg transition">
+          Bebaskan Lahan Masa Selesai
+        </button>
       </div>
       <form id="form-lahan" class="px-6 py-4 grid grid-cols-1 md:grid-cols-5 gap-3 border-b border-slate-200">
         <select id="lahan-kebun" required class="border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
@@ -103,7 +117,7 @@
         <input id="lahan-kode" required maxlength="20" placeholder="Kode (mis. ST-05)" class="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
         <input id="lahan-nama" required maxlength="100" placeholder="Nama lokasi" class="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
         <input id="lahan-luas" maxlength="50" placeholder="Luas (opsional)" class="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
-        <button type="submit" class="bg-emerald-700 hover:bg-emerald-800 text-white font-semibold px-4 py-2 rounded-lg text-sm">Tambah lokasi</button>
+        <button type="submit" class="bg-emerald-700 hover:bg-emerald-800 text-white font-semibold px-4 py-2 rounded-lg text-sm transition">Tambah lokasi</button>
       </form>
       <div class="overflow-x-auto">
         <table class="w-full text-left border-collapse">

@@ -1,7 +1,12 @@
-// js/admin.js — panel admin / kepala kebun: setujui permohonan + kelola lokasi kosong
+// js/admin.js — panel admin / kepala kebun: setujui permohonan, kelola lokasi, filter per bulan & ekspor CSV
 let keputusanAktif = null;   // { id, keputusan }
 let pengajuanCache = [];
 let lahanCache = [];
+
+const NAMA_BULAN = [
+  'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+  'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'
+];
 
 const FIELD_LABELS = {
   prodi: 'Program studi', mata_kuliah: 'Mata kuliah',
@@ -17,7 +22,8 @@ const FIELD_LABELS = {
 const BADGE = {
   menunggu: 'bg-amber-100 text-amber-800',
   disetujui: 'bg-emerald-100 text-emerald-800',
-  ditolak: 'bg-red-100 text-red-800'
+  ditolak: 'bg-red-100 text-red-800',
+  dibatalkan: 'bg-slate-200 text-slate-700'
 };
 
 document.addEventListener('DOMContentLoaded', async () => {
@@ -26,6 +32,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('loading-note').classList.add('hidden');
   document.getElementById('admin-main').classList.remove('hidden');
   await Promise.all([loadDaftarPengajuan(), loadLahan()]);
+  await sinkronkanLahanKadaluarsa(false);
 });
 
 // 1. Penjaga halaman. Keamanan sebenarnya ada di RLS database.
@@ -36,13 +43,19 @@ async function verifyAdminAccess() {
     return false;
   }
   const { data: profile } = await supabaseClient
-    .from('profiles').select('role').eq('id', session.user.id).maybeSingle();
+    .from('profiles').select('role, nama_lengkap').eq('id', session.user.id).maybeSingle();
 
   if (!profile || (profile.role !== 'admin' && profile.role !== 'kepala_kebun')) {
     alert('Akses ditolak. Halaman ini khusus Admin atau Kepala Kebun.');
     window.location.replace('index.html');
     return false;
   }
+
+  const nameEl = document.getElementById('user-display-name');
+  const statusEl = document.getElementById('user-display-status');
+  if (nameEl && profile.nama_lengkap) nameEl.textContent = profile.nama_lengkap;
+  if (statusEl) statusEl.textContent = profile.role === 'kepala_kebun' ? 'Kepala Kebun' : 'Admin Kebun';
+
   return true;
 }
 
@@ -52,7 +65,7 @@ async function logoutAdmin() {
 }
 
 /* ---------------------------------------------------------------- */
-/* 2. Daftar permohonan                                             */
+/* 2. Daftar permohonan & filter bulan                              */
 /* ---------------------------------------------------------------- */
 function namaLokasi(item) {
   const ids = (item.lahan_ids && item.lahan_ids.length) ? item.lahan_ids : [item.lahan_id];
@@ -62,8 +75,46 @@ function namaLokasi(item) {
   }).filter(Boolean);
 }
 
+// Ambil kunci bulan YYYY-MM dari tanggal_mulai kegiatan (fallback ke created_at)
+function ambilKunciBulan(item) {
+  const sumber = item.tanggal_mulai || item.created_at || '';
+  return String(sumber).slice(0, 7); // Contoh: "2026-12"
+}
+
+function labelBulanTahun(ym) {
+  if (!ym || !ym.includes('-')) return ym;
+  const [tahun, bln] = ym.split('-');
+  const namaBln = NAMA_BULAN[parseInt(bln, 10) - 1] || bln;
+  return `${namaBln} ${tahun}`;
+}
+
+function isiOpsiFilterBulan() {
+  const selectBulan = document.getElementById('filter-bulan');
+  if (!selectBulan) return;
+  const nilaiSebelumnya = selectBulan.value || 'semua';
+
+  const daftarBulan = [...new Set(
+    pengajuanCache.map(ambilKunciBulan).filter(ym => /^\d{4}-\d{2}$/.test(ym))
+  )].sort((a, b) => b.localeCompare(a)); // Urutkan dari bulan terbaru
+
+  selectBulan.innerHTML = `<option value="semua">Semua Bulan</option>` +
+    daftarBulan.map(ym => `<option value="${ym}">${labelBulanTahun(ym)}</option>`).join('');
+
+  selectBulan.value = daftarBulan.includes(nilaiSebelumnya) ? nilaiSebelumnya : 'semua';
+}
+
+function getFilteredRows() {
+  const filterStatus = document.getElementById('filter-status').value;
+  const filterBulan = document.getElementById('filter-bulan')?.value || 'semua';
+
+  return pengajuanCache.filter(d => {
+    const cocokStatus = filterStatus === 'semua' || d.status === filterStatus;
+    const cocokBulan = filterBulan === 'semua' || ambilKunciBulan(d) === filterBulan;
+    return cocokStatus && cocokBulan;
+  });
+}
+
 async function loadDaftarPengajuan() {
-  // Query dipisah lalu digabung di sisi klien, jadi tidak bergantung pada foreign key relasi
   const [pem, prof, lahan] = await Promise.all([
     supabaseClient.from('peminjaman').select('*').order('created_at', { ascending: false }),
     supabaseClient.from('profiles').select('id, nama_lengkap, instansi_atau_prodi, email_pemulihan'),
@@ -75,20 +126,32 @@ async function loadDaftarPengajuan() {
   const profMap = new Map((prof.data || []).map(p => [String(p.id), p]));
   pengajuanCache = pem.data.map(d => ({ ...d, profile: profMap.get(String(d.user_id)) }));
 
-  const hitung = (s) => pengajuanCache.filter(d => d.status === s).length;
-  document.getElementById('stat-menunggu').textContent = hitung('menunggu');
-  document.getElementById('stat-disetujui').textContent = hitung('disetujui');
-  document.getElementById('stat-ditolak').textContent = hitung('ditolak');
+  isiOpsiFilterBulan();
+  perbaruiStatistik();
   renderTabel();
 }
 
+function perbaruiStatistik() {
+  const filterBulan = document.getElementById('filter-bulan')?.value || 'semua';
+  const dataBasis = filterBulan === 'semua'
+    ? pengajuanCache
+    : pengajuanCache.filter(d => ambilKunciBulan(d) === filterBulan);
+
+  const hitung = (s) => dataBasis.filter(d => d.status === s).length;
+  document.getElementById('stat-menunggu').textContent = hitung('menunggu');
+  document.getElementById('stat-disetujui').textContent = hitung('disetujui');
+  document.getElementById('stat-ditolak').textContent = hitung('ditolak');
+  const elBatal = document.getElementById('stat-dibatalkan');
+  if (elBatal) elBatal.textContent = hitung('dibatalkan');
+}
+
 function renderTabel() {
-  const filter = document.getElementById('filter-status').value;
-  const rows = pengajuanCache.filter(d => filter === 'semua' || d.status === filter);
+  perbaruiStatistik();
+  const rows = getFilteredRows();
   const tbody = document.getElementById('tabel-pengajuan');
 
   if (!rows.length) {
-    tbody.innerHTML = '<tr><td colspan="5" class="text-center py-8 text-slate-400">Tidak ada permohonan pada kategori ini.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="5" class="text-center py-8 text-slate-400">Tidak ada permohonan pada filter status dan bulan ini.</td></tr>';
     return;
   }
 
@@ -123,8 +186,8 @@ function renderTabel() {
 }
 
 document.getElementById('filter-status').addEventListener('change', renderTabel);
+document.getElementById('filter-bulan').addEventListener('change', renderTabel);
 
-// Satu pendengar untuk tombol di tabel dan di modal detail
 document.addEventListener('click', (e) => {
   const btn = e.target.closest('button[data-aksi]');
   if (!btn) return;
@@ -186,7 +249,7 @@ function bukaDetail(id) {
     ${tabelBarang('Alat', data.alat)}
     ${tabelBarang('Bahan', data.bahan)}
     ${item.lampiran_path ? `<button type="button" onclick="bukaLampiran('${escapeHtml(item.id)}')" class="text-sm bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 px-3 py-2 rounded-lg font-medium">Buka lampiran surat: ${escapeHtml(item.lampiran_nama || 'lampiran')}</button>` : ''}
-    ${item.catatan_admin ? `<div><p class="text-xs font-semibold text-slate-500 mb-1">Catatan admin</p><p class="bg-slate-50 rounded-lg p-3">${escapeHtml(item.catatan_admin)}</p></div>` : ''}`;
+    ${item.catatan_admin ? `<div><p class="text-xs font-semibold text-slate-500 mb-1">Catatan</p><p class="bg-slate-50 rounded-lg p-3">${escapeHtml(item.catatan_admin)}</p></div>` : ''}`;
 
   const id2 = escapeHtml(item.id);
   document.getElementById('detail-aksi').innerHTML = item.status === 'menunggu' ? `
@@ -203,7 +266,7 @@ function tutupDetail() {
 async function bukaLampiran(id) {
   const item = pengajuanCache.find(p => String(p.id) === String(id));
   if (!item || !item.lampiran_path) return;
-  const tab = window.open('', '_blank');   // dibuka dulu agar tidak diblokir popup blocker
+  const tab = window.open('', '_blank');
   const { data, error } = await supabaseClient.storage.from('lampiran').createSignedUrl(item.lampiran_path, 300);
   if (error || !data) {
     if (tab) tab.close();
@@ -251,7 +314,6 @@ async function kirimKeputusan() {
   const btn = document.getElementById('keputusan-submit');
   btn.disabled = true;
 
-  // Pesan inbox untuk pemohon dan perubahan status lokasi dikerjakan trigger database
   const { data, error } = await supabaseClient
     .from('peminjaman')
     .update({ status: keputusanAktif.keputusan, catatan_admin: catatan || null })
@@ -274,7 +336,7 @@ async function kirimKeputusan() {
 }
 
 /* ---------------------------------------------------------------- */
-/* 5. Lokasi kebun kosong / dipinjam                                */
+/* 5. Lokasi kebun kosong / dipinjam & otomatisasi masa selesai     */
 /* ---------------------------------------------------------------- */
 async function loadLahan() {
   const { data, error } = await supabaseClient
@@ -309,6 +371,41 @@ async function loadLahan() {
   }).join('');
 }
 
+async function sinkronkanLahanKadaluarsa(tampilkanNotif = false) {
+  if (!lahanCache.length || !pengajuanCache.length) return;
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, '0');
+  const hariIni = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+
+  const lahanDipinjam = lahanCache.filter(l => l.status_lahan === 'dipinjam');
+  const idUntukDibebaskan = [];
+
+  lahanDipinjam.forEach(lahan => {
+    const idStr = String(lahan.id);
+    const masihAktif = pengajuanCache.some(p => {
+      if (p.status !== 'disetujui') return false;
+      const ids = Array.isArray(p.lahan_ids) && p.lahan_ids.length ? p.lahan_ids.map(String) : [String(p.lahan_id)];
+      return ids.includes(idStr) && p.tanggal_selesai >= hariIni;
+    });
+    if (!masihAktif) idUntukDibebaskan.push(lahan.id);
+  });
+
+  if (!idUntukDibebaskan.length) {
+    if (tampilkanNotif) showToast('Semua lahan dipinjam masih dalam masa peminjaman aktif.', 'success');
+    return;
+  }
+
+  const { error } = await supabaseClient
+    .from('lahan_kebun')
+    .update({ status_lahan: 'tersedia' })
+    .in('id', idUntukDibebaskan);
+
+  if (!error) {
+    if (tampilkanNotif) showToast(`${idUntukDibebaskan.length} lokasi yang masa peminjamannya sudah selesai berhasil dikembalikan ke status Kosong.`, 'success');
+    await loadLahan();
+  }
+}
+
 document.getElementById('tabel-lahan').addEventListener('click', async (e) => {
   const btn = e.target.closest('button[data-lahan-id]');
   if (!btn) return;
@@ -332,3 +429,61 @@ document.getElementById('form-lahan').addEventListener('submit', async (e) => {
   showToast('Lokasi ditambahkan.', 'success');
   await loadLahan();
 });
+
+/* ---------------------------------------------------------------- */
+/* 6. Ekspor Rekap Laporan ke CSV (Per Status & Per Bulan)          */
+/* ---------------------------------------------------------------- */
+function formatTglCsv(val) {
+  if (!val) return '-';
+  const d = new Date(val);
+  if (isNaN(d.getTime())) return String(val).slice(0, 10);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()}`;
+}
+
+function eksporRekapCSV() {
+  const filterStatus = document.getElementById('filter-status').value;
+  const filterBulan = document.getElementById('filter-bulan')?.value || 'semua';
+  const rows = getFilteredRows();
+
+  if (!rows.length) {
+    return showToast('Tidak ada data pada filter status dan bulan ini untuk diunduh.', 'error');
+  }
+
+  const escCsv = (val) => `"${String(val ?? '').replace(/"/g, '""').replace(/\r?\n/g, ' ')}"`;
+  const header = [
+    'No', 'Tanggal Pengajuan', 'Nama Pemohon', 'Status Pemohon',
+    'Jenis Formulir', 'Judul Kegiatan', 'Lokasi Kebun',
+    'Tanggal Mulai', 'Tanggal Selesai', 'Status Permohonan', 'Catatan Admin'
+  ];
+
+  const isi = rows.map((item, idx) => [
+    idx + 1,
+    formatTglCsv(item.created_at),
+    item.profile?.nama_lengkap || '-',
+    item.profile?.instansi_atau_prodi || '-',
+    item.jenis_form || '-',
+    item.judul_kegiatan || '-',
+    namaLokasi(item).join(', ') || '-',
+    formatTglCsv(item.tanggal_mulai),
+    formatTglCsv(item.tanggal_selesai),
+    item.status || '-',
+    item.catatan_admin || '-'
+  ].map(escCsv).join(';'));
+
+  const csvContent = '\uFEFF' + [header.map(escCsv).join(';'), ...isi].join('\n');
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+
+  const a = document.createElement('a');
+  const labelPeriode = filterBulan === 'semua' ? 'Semua_Bulan' : filterBulan;
+  a.href = url;
+  a.download = `Rekap_Kebun_CWE_${filterStatus}_${labelPeriode}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+
+  const ketBulan = filterBulan === 'semua' ? 'semua bulan' : labelBulanTahun(filterBulan);
+  showToast(`Rekap CSV (${rows.length} data — ${ketBulan}) berhasil diunduh.`, 'success');
+}

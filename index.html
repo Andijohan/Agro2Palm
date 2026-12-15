@@ -190,6 +190,20 @@
           <div class="h-3.5 w-28 bg-slate-100 rounded"></div>
         </div>
       </div>
+
+      <!-- Jadwal Terpakai Mendatang -->
+      <div class="mt-6 pt-5 border-t border-slate-200">
+        <div class="flex items-center justify-between mb-3">
+          <div>
+            <h3 class="text-sm font-bold text-slate-800">Jadwal Penggunaan Lahan Mendatang</h3>
+            <p class="text-xs text-slate-500">Periksa rentang tanggal berikut agar pengajuan Anda tidak bentrok.</p>
+          </div>
+          <button type="button" onclick="muatJadwalTerpakaiLahan()" class="text-xs text-emerald-700 hover:underline font-medium">Segarkan</button>
+        </div>
+        <div id="jadwal-terpakai-list">
+          <p class="text-xs text-slate-400">Memuat jadwal penggunaan lahan...</p>
+        </div>
+      </div>
     </section>
 
     <!-- Ajakan login untuk tamu -->
@@ -528,5 +542,6 @@
   <script src="./js/forms.js"></script>
   <script src="./js/pdf.js"></script>
   <script src="./js/auth.js"></script>
+  <script src="./js/extras.js"></script>
 </body>
 </html>
