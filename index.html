@@ -7,7 +7,7 @@
   <script src="https://cdn.tailwindcss.com"></script> 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
-<body class="bg-slate-50 text-slate-800 font-sans">
+<body class="bg-slate-50 text-slate-800 font-sans min-h-screen flex flex-col">
 
   <!-- Navbar -->
   <nav class="bg-emerald-800 text-white shadow-md">
@@ -100,7 +100,7 @@
     </div>
   </nav>
 
-  <main class="max-w-6xl mx-auto px-4 py-8">
+  <main class="max-w-6xl w-full mx-auto px-4 py-8 flex-1">
 
     <!-- Ketersediaan lahan (publik) -->
     <section class="mb-8">
@@ -135,12 +135,12 @@
     </section>
 
     <!-- Ajakan login untuk tamu -->
-    <section id="guest-hint" class="bg-white p-6 rounded-xl border border-slate-200 text-center">
+    <section id="guest-hint" class="bg-white p-6 rounded-xl border border-slate-200 text-center mb-8">
       <p class="text-sm text-slate-600">Masuk atau daftar akun untuk mengajukan peminjaman kebun.</p>
     </section>
 
     <!-- Area user yang sudah login -->
-    <div id="user-workspace" class="hidden">
+    <div id="user-workspace" class="hidden mb-8">
       <div class="flex gap-2 mb-4">
         <button id="tabbtn-form" onclick="switchTab('form')" class="px-4 py-2 rounded-lg text-sm font-medium">Ajukan Peminjaman</button>
         <button id="tabbtn-riwayat" onclick="switchTab('riwayat')" class="px-4 py-2 rounded-lg text-sm font-medium">Pengajuan Saya</button>
@@ -166,7 +166,112 @@
         <div id="riwayat-list" class="space-y-3"></div>
       </section>
     </div>
+
+    <!-- Peta Lokasi Kebun Percobaan (Desktop: Kiri Setu, Kanan Subang | HP: Atas-Bawah) -->
+    <section class="mb-4">
+      <div class="mb-4">
+        <h2 class="text-lg font-bold text-slate-800">Lokasi Kebun Percobaan CWE</h2>
+        <p class="text-xs sm:text-sm text-slate-500">Titik lokasi area Kebun Percobaan Setu dan Kebun Percobaan Subang.</p>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+       <!-- Kiri (Desktop) / Atas (HP): Kebun Setu -->
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+          <div class="p-4 border-b border-slate-100 flex items-center justify-between gap-2">
+            <div>
+              <span class="inline-block text-[11px] font-semibold bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full mb-1">Lokasi 1</span>
+              <h3 class="font-bold text-slate-800 text-base">Kebun Percobaan Setu</h3>
+              <p class="text-xs text-slate-500">Jl. Gapura No.8, Ragemanunggal, Kec. Setu, Kab. Bekasi 17320</p>
+            </div>
+            <a href="https://maps.app.goo.gl/31KzvSneiKNXSLeg6" target="_blank" rel="noopener noreferrer"
+              class="shrink-0 text-xs font-medium text-emerald-700 hover:text-emerald-800 bg-emerald-50 hover:bg-emerald-100 px-3 py-1.5 rounded-lg transition">
+              Buka Maps
+            </a>
+          </div>
+          <div class="w-full h-64 bg-slate-100">
+            <iframe
+              title="Peta Lokasi Kebun Percobaan Setu"
+              src="https://maps.google.com/maps?q=Politeknik%20Kelapa%20Sawit%20Citra%20Widya%20Edukasi%20Setu%20Bekasi&t=&z=16&ie=UTF8&iwloc=&output=embed"
+              class="w-full h-full border-0"
+              loading="lazy"
+              referrerpolicy="no-referrer-when-downgrade">
+            </iframe>
+          </div>
+        </div>
+
+        <!-- Kanan (Desktop) / Bawah (HP): Kebun Subang -->
+        <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+          <div class="p-4 border-b border-slate-100 flex items-center justify-between gap-2">
+            <div>
+              <span class="inline-block text-[11px] font-semibold bg-amber-100 text-amber-800 px-2.5 py-0.5 rounded-full mb-1">Lokasi 2</span>
+              <h3 class="font-bold text-slate-800 text-base">Kebun Percobaan Subang</h3>
+              <p class="text-xs text-slate-500">Kec. Jalancagak, Kabupaten Subang, Jawa Barat 41281</p>
+            </div>
+            <a href="https://maps.app.goo.gl/FfF24Lef69ugmzFLA" target="_blank" rel="noopener noreferrer"
+              class="shrink-0 text-xs font-medium text-emerald-700 hover:text-emerald-800 bg-emerald-50 hover:bg-emerald-100 px-3 py-1.5 rounded-lg transition">
+              Buka Maps
+            </a>
+          </div>
+          <div class="w-full h-64 bg-slate-100">
+            <iframe
+              title="Peta Lokasi Kebun Percobaan Subang"
+              src="https://maps.google.com/maps?q=Perkebunan%20Sawit%20Subang%20Jawa%20Barat%20Jalancagak&t=&z=16&ie=UTF8&iwloc=&output=embed"
+              class="w-full h-full border-0"
+              loading="lazy"
+              referrerpolicy="no-referrer-when-downgrade">
+            </iframe>
+          </div>
+        </div>
+      </div>
+    </section>
+
   </main>
+
+  <!-- Footer -->
+  <footer class="bg-emerald-900 text-emerald-100 border-t border-emerald-800 mt-10">
+    <div class="max-w-6xl mx-auto px-4 py-8">
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-6 pb-6 border-b border-emerald-800/80">
+        <!-- Kolom 1: Identitas Sistem -->
+        <div>
+          <h4 class="text-base font-bold text-white tracking-wide">Agro2Palm CWE</h4>
+          <p class="text-xs text-emerald-200 mt-1.5 leading-relaxed">
+            Sistem Informasi Peminjaman &amp; Pengelolaan Lahan Kebun Percobaan Politeknik Kelapa Sawit Citra Widya Edukasi.
+          </p>
+        </div>
+
+        <!-- Kolom 2: Tautan Cepat -->
+        <div>
+          <h4 class="text-sm font-semibold text-white mb-2">Informasi &amp; Panduan</h4>
+          <ul class="space-y-1.5 text-xs text-emerald-200">
+            <li>
+              <button type="button" onclick="bukaModalPanduan('cara-penggunaan')" class="hover:text-white hover:underline">
+                Cara Penggunaan Sistem
+              </button>
+            </li>
+            <li>
+              <button type="button" onclick="bukaModalPanduan('ketentuan')" class="hover:text-white hover:underline">
+                Ketentuan &amp; SOP Kebun (CWE/PM-AKA-KP/01)
+              </button>
+            </li>
+          </ul>
+        </div>
+
+        <!-- Kolom 3: Lokasi Kebun -->
+        <div>
+          <h4 class="text-sm font-semibold text-white mb-2">Area Kebun Percobaan</h4>
+          <ul class="space-y-1.5 text-xs text-emerald-200">
+            <li>Kebun Percobaan Setu — Kab. Bekasi, Jawa Barat</li>
+            <li>Kebun Percobaan Subang — Kab. Subang, Jawa Barat</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="pt-4 flex flex-col sm:flex-row justify-between items-center gap-2 text-xs text-emerald-300">
+        <p>&copy; 2026 Agro2Palm CWE — Unit Kebun Percobaan. Hak Cipta Dilindungi.</p>
+        <p>Mengacu pada SOP CWE/PM-AKA-KP/01</p>
+      </div>
+    </div>
+  </footer>
 
   <!-- Modal: Masuk / Daftar / Lupa Password -->
   <div id="auth-modal" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50 overflow-y-auto">
