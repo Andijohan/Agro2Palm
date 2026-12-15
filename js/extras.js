@@ -1,5 +1,8 @@
-// js/extras.js — Jadwal Terpakai Lahan & Pembatalan Pengajuan (Tercatat di Riwayat)
+// js/extras.js — Jadwal Terpakai Lahan, Pembatalan Pengajuan & Sembunyikan Lahan Nonaktif
 
+/* ============================================================================
+   1. JADWAL TERPAKAI PER BLOK KEBUN (ANTI-BENTROK VISUAL)
+   ============================================================================ */
 function formatTglIndoSingkat(isoDate) {
   if (!isoDate) return '-';
   const bulan = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
@@ -142,7 +145,6 @@ function pasangTombolBatalDiRiwayat() {
     kartu.dataset.batalChecked = '1';
 
     const teks = kartu.textContent.toLowerCase();
-    // Hanya tampilkan tombol batal jika statusnya benar-benar 'menunggu'
     if (!teks.includes('menunggu')) return;
 
     const { data: rows } = await supabaseClient
@@ -165,16 +167,69 @@ function pasangTombolBatalDiRiwayat() {
 }
 
 /* ============================================================================
-   3. INISIALISASI OTOMATIS
+   3. SEMBUNYIKAN KARTU LAHAN NONAKTIF DI HALAMAN DEPAN (INDEX.HTML)
+   ============================================================================ */
+function sembunyikanKartuLahanNonaktif() {
+  const container = document.getElementById('list-lahan');
+  if (!container) return;
+
+  // Hapus kartu yang berstatus 'nonaktif' di DOM
+  [...container.children].forEach((kartu) => {
+    if (kartu.id === 'lahan-empty-msg') return;
+    if (kartu.textContent.toLowerCase().includes('nonaktif')) {
+      kartu.remove();
+    }
+  });
+
+  // Pastikan juga ID lahan nonaktif ikut dihapus jika lahanList tersedia
+  if (typeof lahanList !== 'undefined' && Array.isArray(lahanList)) {
+    const namaNonaktif = new Set(
+      lahanList
+        .filter((l) => l.status_lahan === 'nonaktif')
+        .map((l) => (l.nama_lahan || '').toLowerCase().trim())
+        .filter(Boolean)
+    );
+
+    if (namaNonaktif.size > 0) {
+      [...container.children].forEach((kartu) => {
+        if (kartu.id === 'lahan-empty-msg') return;
+        const teks = kartu.textContent.toLowerCase();
+        for (const nama of namaNonaktif) {
+          if (teks.includes(nama)) {
+            kartu.remove();
+            break;
+          }
+        }
+      });
+    }
+  }
+}
+
+/* ============================================================================
+   4. INISIALISASI OTOMATIS
    ============================================================================ */
 if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', () => setTimeout(muatJadwalTerpakaiLahan, 600));
+  document.addEventListener('DOMContentLoaded', () => {
+    setTimeout(() => {
+      sembunyikanKartuLahanNonaktif();
+      muatJadwalTerpakaiLahan();
+    }, 600);
+  });
 } else {
-  setTimeout(muatJadwalTerpakaiLahan, 600);
+  setTimeout(() => {
+    sembunyikanKartuLahanNonaktif();
+    muatJadwalTerpakaiLahan();
+  }, 600);
 }
 
 const riwayatEl = document.getElementById('riwayat-list');
 if (riwayatEl) {
   const observer = new MutationObserver(() => pasangTombolBatalDiRiwayat());
   observer.observe(riwayatEl, { childList: true });
+}
+
+const listLahanEl = document.getElementById('list-lahan');
+if (listLahanEl) {
+  const lahanObserver = new MutationObserver(() => sembunyikanKartuLahanNonaktif());
+  lahanObserver.observe(listLahanEl, { childList: true });
 }
