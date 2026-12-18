@@ -1,0 +1,12 @@
+# Konfigurasi & kunci Supabase
+js/supabase.js
+
+# File environment 
+.env
+.env.local
+
+# File sistem & editor
+.DS_Store
+Thumbs.db
+.vscode/
+*.log
