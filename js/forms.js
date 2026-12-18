@@ -210,7 +210,7 @@ function isiFormB() {
     ${luar ? fld('f-institusi', 'Institusi asal', { required: true }) + fld('f-jabatan', 'Jabatan', { required: true }) : ''}
     ${periodeHtml(tglLokal(7))}
     ${lokasiBlock()}
-    ${fld('f-deskripsi', 'Deskripsi kegiatan penelitian dan dampak negatifnya (jika ada)', { textarea: true, required: true, full: true })}
+    ${fld('f-deskripsi', 'Deskripsi kegiatan praktikum yang dilakukan', { textarea: true, required: true, full: true })}
     ${alatBahanBlock()}
     ${lampiranBlock('B')}`;
 }
@@ -226,7 +226,7 @@ function isiFormC() {
     ${periodeHtml(tglLokal(7))}
     ${jamHtml('Waktu kegiatan mulai (WIB)', 'Waktu kegiatan selesai (WIB)')}
     ${lokasiBlock()}
-    ${fld('f-deskripsi', 'Deskripsi kegiatan dan dampak negatifnya (jika ada)', { textarea: true, required: true, full: true })}
+    ${fld('f-deskripsi', 'Deskripsi kegiatan praktikum yang dilakukan', { textarea: true, required: true, full: true })}
     ${lampiranBlock('C')}`;
 }
 
